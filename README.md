@@ -1,4 +1,9 @@
-# Saveloft
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/saveloft-horizontal-dark.svg">
+    <img alt="Saveloft" src="brand/saveloft-horizontal-light.svg" height="64">
+  </picture>
+</h1>
 
 A Chrome extension (Manifest V3) for your saved Reddit posts and comments. It shows them all, lets you tag,
 unsave and re-save them, and downloads them in original quality. It uses your own logged-in reddit.com

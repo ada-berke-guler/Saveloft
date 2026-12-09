@@ -333,7 +333,9 @@ function step(d: 1 | -1) {
   <!-- ===== Top bar ===== -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true"><Bookmark :size="18" /></div>
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 256 256" width="18" height="18"><path fill="currentColor" fill-rule="evenodd" d="M128 14 L206 92 L206 240 L128 195 L50 240 L50 92 Z M128 70 A30 30 0 1 0 128.01 70 Z" /></svg>
+      </div>
       <div>
         <h1>Saveloft</h1>
         <div class="user">
