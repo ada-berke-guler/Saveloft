@@ -1,0 +1,3 @@
+Source: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+Commit: e59ff376a41f7ca47b7541ad5c116495cbade3ee (2026-11-16)
+Copied from .claude/skills/ui-ux-pro-max, unmodified. MIT license.

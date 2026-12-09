@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "Saveloft",
+  "short_name": "Saveloft",
+  "version": "0.2.0",
+  "description": "Browse, organize, unsave and download your saved Reddit posts and comments. Local only, no API key.",
+  "minimum_chrome_version": "116",
+  "action": {
+    "default_title": "Open Saveloft",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "downloads",
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://www.reddit.com/*",
+    "https://old.reddit.com/*",
+    "https://i.redd.it/*",
+    "https://v.redd.it/*",
+    "https://preview.redd.it/*",
+    "https://external-preview.redd.it/*",
+    "https://i.imgur.com/*",
+    "https://api.redgifs.com/*",
+    "https://*.redgifs.com/*",
+    "https://api.streamable.com/*",
+    "https://*.streamable.com/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

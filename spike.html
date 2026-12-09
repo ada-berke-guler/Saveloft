@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Endpoint Check</title>
+  </head>
+  <body>
+    <div id="spike">
+      <h1>Phase 0: endpoint check</h1>
+      <p class="muted">
+        Checks which Reddit endpoints work with your logged-in session today. Requests are spaced ~3 s apart.
+        Your username and modhash are redacted in the copied report.
+      </p>
+      <div class="toolbar">
+        <button id="run-read" class="btn-primary">1. Run read checks</button>
+        <label>Write test item: <select id="write-item" disabled><option>run read checks first</option></select></label>
+        <button id="run-write" disabled>2. Test unsave + re-save on that item</button>
+        <button id="copy">Copy report (Markdown)</button>
+        <button id="save">Save report to Downloads</button>
+      </div>
+      <div id="status" class="muted"></div>
+      <table>
+        <thead>
+          <tr><th>Check</th><th>Request</th><th>HTTP</th><th>Result</th><th>Notes</th></tr>
+        </thead>
+        <tbody id="results"></tbody>
+      </table>
+    </div>
+    <script type="module" src="/src/spike/spike.ts"></script>
+  </body>
+</html>
