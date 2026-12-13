@@ -3,6 +3,7 @@ import { db, getSetting, logAction, setSetting } from '../db'
 import { getMe, savedPage } from '../reddit/api'
 import { CancelledError } from '../reddit/queue'
 import { finishJob, mergeThing, putItems, startJob, type JobState } from './common'
+import { pruneFolderLinks } from './folders'
 
 const LISTING_CAP = 1000
 
@@ -80,6 +81,7 @@ async function fullSync(job: JobState, username: string) {
       .filter((it) => it.source === 'listing' && it.last_seen_listing !== state!.startedAt)
       .primaryKeys()
     await db.items.bulkDelete(stale)
+    await pruneFolderLinks()
     removed = stale.length
   }
   // CSV-only items keep their place after the listing ones.

@@ -1,15 +1,55 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ArrowBigUp, ChevronLeft, ChevronRight, EyeOff, X } from 'lucide-vue-next'
-import type { Item } from '../../types'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ArrowBigUp, ChevronLeft, ChevronRight, EyeOff, FolderPlus, Pin, PinOff, X } from 'lucide-vue-next'
+import type { Folder, FolderLink, Item } from '../../types'
 import { renderMarkdown } from '../markdown'
 import { compact, itemTitle, shortDate } from '../itemView'
 import ItemActions from './ItemActions.vue'
 import ItemBadges from './ItemBadges.vue'
 import CommentCarousel from './CommentCarousel.vue'
 
-const props = defineProps<{ item: Item; hasPrev: boolean; hasNext: boolean; blurNsfw: boolean }>()
-const emit = defineEmits<{ close: []; prev: []; next: []; unsave: []; download: []; tag: [tag: string, add: boolean] }>()
+const props = defineProps<{
+  item: Item
+  hasPrev: boolean
+  hasNext: boolean
+  blurNsfw: boolean
+  /** Every folder, and the ones this item is in. */
+  allFolders: Folder[]
+  memberOf: Folder[]
+  /** The folder being browsed, and this item's link in it. */
+  folder?: Folder | null
+  link?: FolderLink
+}>()
+const emit = defineEmits<{
+  close: []
+  prev: []
+  next: []
+  unsave: []
+  download: []
+  tag: [tag: string, add: boolean]
+  folder: [folderId: string, add: boolean]
+  newFolder: []
+  pin: [pinned: boolean]
+  note: [text: string]
+}>()
+
+const addable = computed(() => props.allFolders.filter((f) => !props.memberOf.some((m) => m.id === f.id)))
+function onPickFolder(e: Event) {
+  const sel = e.target as HTMLSelectElement
+  const v = sel.value
+  sel.value = ''
+  if (v === '__new') emit('newFolder')
+  else if (v) emit('folder', v, true)
+}
+const noteText = ref('')
+watch(
+  () => [props.item.id, props.link?.note],
+  () => (noteText.value = props.link?.note ?? ''),
+  { immediate: true },
+)
+function saveNote() {
+  if (noteText.value.trim() !== (props.link?.note ?? '')) emit('note', noteText.value)
+}
 
 const newTag = ref('')
 function addTag() {
@@ -54,6 +94,7 @@ onMounted(() => {
   document.body.style.overflow = 'hidden'
   nextTick(() => dialog.value?.focus())
 })
+onBeforeUnmount(() => props.link && saveNote())
 onUnmounted(() => {
   document.removeEventListener('keydown', onKey)
   document.body.style.overflow = ''
@@ -69,7 +110,10 @@ onUnmounted(() => {
     <div ref="dialog" class="dialog" role="dialog" aria-modal="true" :aria-label="itemTitle(it)" tabindex="-1">
       <header class="dialog-head">
         <div class="d-title">{{ itemTitle(it) }}</div>
-        <ItemActions :item="it" labels @unsave="emit('unsave')" @download="emit('download')" />
+        <button v-if="folder && link" class="btn-sm" :aria-pressed="!!link.pinned" :title="link.pinned ? 'Unpin' : `Pin to the top of f/${folder.name}`" @click="emit('pin', !link.pinned)">
+          <component :is="link.pinned ? PinOff : Pin" :size="16" aria-hidden="true" />{{ link.pinned ? 'Unpin' : 'Pin' }}
+        </button>
+        <ItemActions :item="it" labels :folder-name="folder && link ? folder.name : undefined" @unsave="emit('unsave')" @download="emit('download')" @unfolder="emit('folder', folder!.id, false)" />
         <button class="btn-sm btn-icon btn-ghost" aria-label="Close" title="Close (Esc)" @click="emit('close')"><X :size="18" /></button>
       </header>
 
@@ -92,6 +136,26 @@ onUnmounted(() => {
             <input v-model="newTag" list="all-tags" placeholder="Add tag…" aria-label="Add tag" @keydown.esc.stop="newTag = ''" />
           </form>
         </div>
+
+        <div class="tag-editor" aria-label="Folders">
+          <span v-for="f in memberOf" :key="f.id" class="tag-chip folder-chip" :style="{ '--fc': f.color }">
+            f/{{ f.name }}
+            <button class="btn-icon btn-ghost" :aria-label="`Remove from folder ${f.name}`" :title="`Remove from f/${f.name} (stays saved on Reddit)`" @click="emit('folder', f.id, false)"><X :size="12" /></button>
+          </span>
+          <label class="folder-add">
+            <FolderPlus :size="15" aria-hidden="true" />
+            <select aria-label="Add to folder" @change="onPickFolder">
+              <option value="">Add to folder…</option>
+              <option v-for="f in addable" :key="f.id" :value="f.id">f/{{ f.name }}</option>
+              <option value="__new">+ New folder…</option>
+            </select>
+          </label>
+        </div>
+
+        <label v-if="folder && link" class="field note-field">
+          <span>Private note in f/{{ folder.name }} <span class="muted">(only in this app)</span></span>
+          <textarea v-model="noteText" rows="2" maxlength="5000" placeholder="Why did you keep this?" @blur="saveNote" @keydown.esc.stop="noteText = link.note ?? ''"></textarea>
+        </label>
 
         <template v-if="blurred && (originals.length || videoSrc)">
           <div class="media-stage" style="padding: 40px">

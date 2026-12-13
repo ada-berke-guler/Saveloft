@@ -12,7 +12,13 @@ import {
   Clock,
   Database,
   Download,
+  FolderMinus,
+  FolderOpen,
+  FolderPlus,
   FolderTree,
+  Pencil,
+  Pin,
+  PinOff,
   Images,
   FileDown,
   FileUp,
@@ -42,7 +48,7 @@ import { runSetSaved } from '../jobs/unsave'
 import { hasMultipleMedia, runDownloads } from '../jobs/download'
 import { addCsvEntries, entriesFromCsv, pendingDetailsCount, runFillDetails } from '../jobs/csvImport'
 import { exportLibrary, importLibrary } from '../jobs/library'
-import type { Item, ItemType } from '../types'
+import type { Folder, Item, ItemType } from '../types'
 import { useLibrary } from './store'
 import { dismiss, toast, toasts } from './toast'
 import { TYPE_META } from './itemView'
@@ -51,6 +57,7 @@ import ItemCard from './components/ItemCard.vue'
 import ItemDetail from './components/ItemDetail.vue'
 import HistoryPanel from './components/HistoryPanel.vue'
 import MediaPicker from './components/MediaPicker.vue'
+import FolderDialog from './components/FolderDialog.vue'
 
 const lib = useLibrary()
 const qs = ref<QueueStatus>(queue.status())
@@ -227,6 +234,82 @@ async function applyBulkTag() {
   bulkTag.value = null
 }
 watch(() => lib.selected.size, (n) => !n && (bulkTag.value = null))
+
+// ---------- folders (private, app-only "subreddits") ----------
+/** Open dialog: folder = edit it, null = create one; addIds = put these items in the new folder. */
+const folderDlg = ref<{ folder: Folder | null; addIds?: string[] } | null>(null)
+function newFolder(addIds?: string[]) {
+  folderDlg.value = { folder: null, addIds }
+}
+async function saveFolder(data: { name: string; description: string; color: string }) {
+  const d = folderDlg.value
+  if (!d) return
+  try {
+    if (d.folder) {
+      await lib.updateFolder(d.folder.id, data)
+      say(`Saved f/${data.name.trim()}`)
+    } else {
+      const f = await lib.createFolder(data.name, data.description, data.color)
+      if (d.addIds?.length) {
+        await lib.addToFolder(f.id, d.addIds)
+        say(`Created f/${f.name} with ${d.addIds.length} post${d.addIds.length === 1 ? '' : 's'}`)
+        lib.clearSelection()
+      } else {
+        say(`Created f/${f.name}. Select posts and use "Add to folder".`)
+      }
+    }
+    folderDlg.value = null
+  } catch (e) {
+    say(String((e as Error).message), 'error')
+  }
+}
+async function removeFolder() {
+  const f = folderDlg.value?.folder
+  if (!f) return
+  await lib.deleteFolder(f.id)
+  folderDlg.value = null
+  say(`Deleted f/${f.name}. Its posts are still saved.`)
+}
+function openFolder(id: string) {
+  lib.filters.folder = lib.filters.folder === id ? '' : id
+  lib.clearSelection()
+}
+async function addItemsToFolder(folderId: string, items: Item[]) {
+  if (!items.length) return
+  const f = lib.folders.find((x) => x.id === folderId)
+  const n = await lib.addToFolder(folderId, items.map((i) => i.id))
+  say(n ? `Added ${n} post${n === 1 ? '' : 's'} to f/${f?.name}${n < items.length ? ` (${items.length - n} already there)` : ''}` : `Already in f/${f?.name}`)
+}
+async function onBulkFolder(e: Event) {
+  const sel = e.target as HTMLSelectElement
+  const v = sel.value
+  sel.value = ''
+  if (v === '__new') newFolder(lib.selectedItems.map((i) => i.id))
+  else if (v) {
+    await addItemsToFolder(v, lib.selectedItems)
+    lib.clearSelection()
+  }
+}
+/** Local only: the posts stay saved on Reddit and in the library. */
+async function unfolder(items: Item[]) {
+  const f = lib.currentFolder
+  if (!f || !items.length) return
+  await lib.removeFromFolder(f.id, items.map((i) => i.id))
+  for (const i of items) if (lib.selected.has(i.id)) lib.toggle(i.id)
+  say(`Removed ${items.length} post${items.length === 1 ? '' : 's'} from f/${f.name} (still saved on Reddit)`)
+}
+async function pinItems(items: Item[], pinned: boolean) {
+  const f = lib.currentFolder
+  if (f && items.length) await lib.setPinned(f.id, items.map((i) => i.id), pinned)
+}
+async function detailFolder(item: Item, folderId: string, add: boolean) {
+  if (add) await addItemsToFolder(folderId, [item])
+  else {
+    await lib.removeFromFolder(folderId, [item.id])
+    // Removed from the folder being browsed: it leaves this list, so move on.
+    if (folderId === lib.filters.folder) lib.detailId = null
+  }
+}
 
 async function onCsvFiles(e: Event) {
   const files = [...((e.target as HTMLInputElement).files ?? [])]
@@ -415,6 +498,21 @@ function step(d: 1 | -1) {
 
   <!-- ===== Filters ===== -->
   <section v-if="lib.items.length" class="filters" aria-label="Filters">
+    <div class="filter-row folder-strip" role="group" aria-label="Folders">
+      <button class="chip" :aria-pressed="!lib.filters.folder" @click="lib.filters.folder = ''"><Bookmark :size="14" aria-hidden="true" />All saved<span class="count">{{ lib.items.length }}</span></button>
+      <button
+        v-for="f in lib.folders"
+        :key="f.id"
+        class="chip folder-chip-btn"
+        :style="{ '--fc': f.color }"
+        :aria-pressed="lib.filters.folder === f.id"
+        :title="f.description || `f/${f.name}`"
+        @click="openFolder(f.id)"
+      >
+        <span class="f-dot" aria-hidden="true"></span>f/{{ f.name }}<span class="count">{{ lib.folderCounts.get(f.id) ?? 0 }}</span>
+      </button>
+      <button class="chip chip-dashed" @click="newFolder()"><FolderPlus :size="14" aria-hidden="true" />New folder</button>
+    </div>
     <div class="filter-row">
       <div class="search-wrap">
         <Search :size="16" aria-hidden="true" />
@@ -437,7 +535,7 @@ function step(d: 1 | -1) {
         <option v-for="[t, n] in lib.tagCounts" :key="t" :value="t">#{{ t }} ({{ n }})</option>
       </select>
       <select v-model="lib.filters.sort" aria-label="Sort">
-        <option value="saved">Recently saved</option>
+        <option value="saved">{{ lib.currentFolder ? 'Recently added' : 'Recently saved' }}</option>
         <option value="newest">Newest post</option>
         <option value="score">Top score</option>
         <option value="subreddit">Subreddit A–Z</option>
@@ -515,6 +613,30 @@ function step(d: 1 | -1) {
     </button>
   </div>
 
+  <!-- ===== Folder header (like a subreddit's banner) ===== -->
+  <div v-if="lib.currentFolder" class="folder-banner" :style="{ '--fc': lib.currentFolder.color }">
+    <div class="fb-icon" aria-hidden="true"><FolderOpen :size="22" /></div>
+    <div class="fb-text">
+      <h2>f/{{ lib.currentFolder.name }}</h2>
+      <p v-if="lib.currentFolder.description" class="fb-desc">{{ lib.currentFolder.description }}</p>
+      <p class="small muted">
+        {{ lib.folderCounts.get(lib.currentFolder.id) ?? 0 }} posts from {{ lib.subredditCounts.length }} subreddit{{ lib.subredditCounts.length === 1 ? '' : 's' }}
+        · private, only in this app
+      </p>
+    </div>
+    <div class="fb-actions">
+      <button class="btn-sm" @click="folderDlg = { folder: lib.currentFolder }"><Pencil :size="15" aria-hidden="true" />Edit</button>
+      <template v-if="lib.filtered.length">
+        <button class="btn-sm btn-primary" @click="download(lib.filtered)">
+          <Download :size="15" aria-hidden="true" />Download all{{ lib.filters.unsaveAfter ? ' + unsave' : '' }}
+        </button>
+        <button class="btn-sm" title="Unsave every post shown here on Reddit. They leave the library and this folder." @click="setSaved(lib.filtered, false)">
+          <BookmarkMinus :size="15" aria-hidden="true" />Unsave all on Reddit
+        </button>
+      </template>
+    </div>
+  </div>
+
   <!-- ===== Whole-subreddit actions (when one subreddit is picked) ===== -->
   <div v-if="lib.filters.subreddit && lib.filtered.length" class="sub-bar" role="toolbar" :aria-label="`Actions for r/${lib.filters.subreddit}`">
     <span><strong>r/{{ lib.filters.subreddit }}</strong> · {{ lib.filtered.length }} item{{ lib.filtered.length === 1 ? '' : 's' }}</span>
@@ -541,34 +663,49 @@ function step(d: 1 | -1) {
           then use <strong>⋯ → Import CSV files</strong>.</li>
       </ol>
     </div>
+    <div v-else-if="lib.currentFolder && !lib.folderCounts.get(lib.currentFolder.id)" class="empty">
+      <div class="e-icon" aria-hidden="true"><FolderOpen :size="26" /></div>
+      <h2>f/{{ lib.currentFolder.name }} is empty</h2>
+      <p class="muted" style="margin: 0">Go to <button class="link-btn" @click="lib.filters.folder = ''">All saved</button>, select posts from any subreddit and use <strong>Add to folder</strong>.</p>
+    </div>
     <div v-else-if="!lib.filtered.length" class="empty muted">Nothing matches these filters.</div>
 
     <div v-else-if="lib.view === 'grid'" class="grid">
       <ItemCard
         v-for="it in pageItems"
         :key="it.id"
-        v-memo="[it, lib.selected.has(it.id), lib.filters.blurNsfw]"
+        v-memo="[it, lib.selected.has(it.id), lib.filters.blurNsfw, lib.linksByItem.get(it.id), lib.currentLinks.get(it.id), lib.folders]"
         :item="it"
         :selected="lib.selected.has(it.id)"
         :blur-nsfw="lib.filters.blurNsfw"
+        :folders="lib.currentFolder ? undefined : lib.foldersOf(it.id)"
+        :folder-name="lib.currentFolder?.name"
+        :pinned="!!lib.currentLinks.get(it.id)?.pinned"
+        :note="lib.currentLinks.get(it.id)?.note"
         @toggle="lib.toggle(it.id)"
         @open="openDetail(it)"
         @unsave="setSaved([it], false)"
         @download="download([it])"
+        @unfolder="unfolder([it])"
       />
     </div>
     <div v-else class="rows">
       <ItemRow
         v-for="it in pageItems"
         :key="it.id"
-        v-memo="[it, lib.selected.has(it.id), lib.filters.blurNsfw]"
+        v-memo="[it, lib.selected.has(it.id), lib.filters.blurNsfw, lib.linksByItem.get(it.id), lib.currentLinks.get(it.id), lib.folders]"
         :item="it"
         :selected="lib.selected.has(it.id)"
         :blur-nsfw="lib.filters.blurNsfw"
+        :folders="lib.currentFolder ? undefined : lib.foldersOf(it.id)"
+        :folder-name="lib.currentFolder?.name"
+        :pinned="!!lib.currentLinks.get(it.id)?.pinned"
+        :note="lib.currentLinks.get(it.id)?.note"
         @toggle="lib.toggle(it.id)"
         @open="openDetail(it)"
         @unsave="setSaved([it], false)"
         @download="download([it])"
+        @unfolder="unfolder([it])"
       />
     </div>
 
@@ -589,6 +726,21 @@ function step(d: 1 | -1) {
       <button class="btn-sm btn-primary" @click="download(lib.selectedItems)">
         <Download :size="15" aria-hidden="true" />Download{{ lib.filters.mediaOnly ? ' media' : '' }}{{ lib.filters.unsaveAfter ? ' + unsave' : '' }}
       </button>
+      <label class="bulk-folder">
+        <FolderPlus :size="15" aria-hidden="true" />
+        <select aria-label="Add selected to folder" @change="onBulkFolder">
+          <option value="">Add to folder…</option>
+          <option v-for="f in lib.folders" :key="f.id" :value="f.id">f/{{ f.name }}</option>
+          <option value="__new">+ New folder…</option>
+        </select>
+      </label>
+      <template v-if="lib.currentFolder">
+        <button class="btn-sm" :title="`Remove from f/${lib.currentFolder.name}. They stay saved on Reddit.`" @click="unfolder(lib.selectedItems)">
+          <FolderMinus :size="15" aria-hidden="true" />Remove from folder
+        </button>
+        <button class="btn-sm" title="Pin to the top of this folder" @click="pinItems(lib.selectedItems, true)"><Pin :size="15" aria-hidden="true" />Pin</button>
+        <button class="btn-sm" title="Unpin" @click="pinItems(lib.selectedItems, false)"><PinOff :size="15" aria-hidden="true" />Unpin</button>
+      </template>
       <form v-if="bulkTag !== null" class="bulk-tag" @submit.prevent="applyBulkTag">
         <input v-model="bulkTag" list="all-tags" placeholder="tag name" aria-label="Tag to add" autofocus @keydown.esc="bulkTag = null" />
         <button class="btn-sm" type="submit" :disabled="!bulkTag.trim()">Add</button>
@@ -608,6 +760,14 @@ function step(d: 1 | -1) {
     :has-prev="detailIndex > 0"
     :has-next="detailIndex >= 0 && detailIndex < lib.filtered.length - 1"
     :blur-nsfw="lib.filters.blurNsfw"
+    :all-folders="lib.folders"
+    :member-of="lib.foldersOf(detailItem.id)"
+    :folder="lib.currentFolder"
+    :link="lib.currentLinks.get(detailItem.id)"
+    @folder="(fid, add) => detailFolder(detailItem!, fid, add)"
+    @new-folder="newFolder([detailItem!.id])"
+    @pin="(p) => pinItems([detailItem!], p)"
+    @note="(t) => lib.currentFolder && lib.setNote(lib.currentFolder.id, detailItem!.id, t)"
     @tag="(t, add) => tagItems([detailItem!], t, add)"
     @close="lib.detailId = null"
     @prev="step(-1)"
@@ -626,6 +786,16 @@ function step(d: 1 | -1) {
     @done="(keep) => answerPick({ keep })"
     @skip="answerPick('skip')"
     @cancel="answerPick('cancel')"
+  />
+
+  <!-- ===== Folder create / edit ===== -->
+  <FolderDialog
+    v-if="folderDlg"
+    :folder="folderDlg.folder"
+    :item-count="folderDlg.folder ? (lib.folderCounts.get(folderDlg.folder.id) ?? 0) : 0"
+    @save="saveFolder"
+    @delete="removeFolder"
+    @close="folderDlg = null"
   />
 
   <datalist id="all-tags"><option v-for="[t] in lib.tagCounts" :key="t" :value="t" /></datalist>

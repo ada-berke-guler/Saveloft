@@ -57,6 +57,24 @@ export interface Item {
   last_seen_listing?: number // timestamp of the sync that last saw this item
 }
 
+/** A private, app-only "subreddit": a hand-picked set of saved posts from any subreddits. Never sent to Reddit. */
+export interface Folder {
+  id: string
+  name: string
+  description?: string
+  color?: string // accent for the folder's icon and banner
+  created_at: number
+}
+
+/** One post in one folder. The post stays in its own subreddit; this is only a local reference. */
+export interface FolderLink {
+  folderId: string
+  itemId: string
+  added_at: number
+  pinned?: boolean // shown on top of the folder, like a sticky post
+  note?: string // private note, visible only in this app
+}
+
 export interface DownloadRecord {
   id?: number
   itemId: string
@@ -71,7 +89,7 @@ export interface DownloadRecord {
 export interface ActionLog {
   id?: number
   at: number
-  action: 'unsave' | 'save' | 'sync' | 'import_csv' | 'import_library' | 'download' | 'note'
+  action: 'unsave' | 'save' | 'sync' | 'import_csv' | 'import_library' | 'download' | 'note' | 'folder'
   itemId?: string
   ok: boolean
   detail?: string

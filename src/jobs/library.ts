@@ -2,7 +2,8 @@
 import { CONFIG } from '../config'
 import { db, logAction } from '../db'
 import { saveText } from '../download/files'
-import type { Item } from '../types'
+import type { FolderLink, Item } from '../types'
+import { pruneFolderLinks } from './folders'
 
 function csvCell(v: unknown): string {
   const s = String(v ?? '')
@@ -19,10 +20,10 @@ export function itemsToCsv(items: Item[]): string {
 
 export async function exportLibrary(): Promise<string> {
   const items = await db.items.orderBy('saved_index').toArray()
-  const [actions_log, downloads] = await Promise.all([db.actions_log.toArray(), db.downloads.toArray()])
+  const [actions_log, downloads, folders, folder_items] = await Promise.all([db.actions_log.toArray(), db.downloads.toArray(), db.folders.toArray(), db.folder_items.toArray()])
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
   const base = `${CONFIG.downloadRoot}/_library/library-${stamp}`
-  await saveText(`${base}.json`, JSON.stringify({ format: 'saveloft', version: 1, exportedAt: Date.now(), items, actions_log, downloads }), 'application/json')
+  await saveText(`${base}.json`, JSON.stringify({ format: 'saveloft', version: 1, exportedAt: Date.now(), items, actions_log, downloads, folders, folder_items }), 'application/json')
   await saveText(`${base}.csv`, '﻿' + itemsToCsv(items), 'text/csv')
   return `Exported ${items.length} items to Downloads/${base}.json and .csv`
 }
@@ -44,7 +45,21 @@ export async function importLibrary(file: File): Promise<string> {
   if (Array.isArray(data.downloads) && !(await db.downloads.count())) {
     await db.downloads.bulkAdd(data.downloads.map(({ id: _id, ...rest }: { id?: number }) => rest))
   }
-  const msg = `Imported ${fresh.length} items (${items.length - fresh.length} already present, kept)`
+  // Folders: add the ones not here yet (matched by id), and links between items that exist.
+  let newFolders = 0
+  if (Array.isArray(data.folders)) {
+    const have = await db.folders.bulkGet(data.folders.map((f: { id: string }) => f.id))
+    const add = data.folders.filter((_: unknown, i: number) => !have[i])
+    await db.folders.bulkPut(add)
+    newFolders = add.length
+  }
+  if (Array.isArray(data.folder_items) && data.folder_items.length) {
+    const links: FolderLink[] = data.folder_items
+    const haveLinks = await db.folder_items.bulkGet(links.map((l) => [l.folderId, l.itemId] as [string, string]))
+    await db.folder_items.bulkPut(links.filter((_, i) => !haveLinks[i]))
+    await pruneFolderLinks()
+  }
+  const msg = `Imported ${fresh.length} items (${items.length - fresh.length} already present, kept)${newFolders ? `, ${newFolders} folder${newFolders === 1 ? '' : 's'}` : ''}`
   await logAction({ action: 'import_library', ok: true, detail: msg })
   return msg
 }

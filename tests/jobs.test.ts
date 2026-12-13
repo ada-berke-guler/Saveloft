@@ -7,6 +7,8 @@ import { runSync } from '../src/jobs/sync'
 import { addCsvEntries, entriesFromCsv, runFillDetails } from '../src/jobs/csvImport'
 import { runSetSaved } from '../src/jobs/unsave'
 import { changeTag } from '../src/jobs/tags'
+import { addToFolder, createFolder, deleteFolder, removeFromFolder, setNote, setPinned } from '../src/jobs/folders'
+import { exportLibrary, importLibrary } from '../src/jobs/library'
 
 // No waiting in tests.
 Object.assign(CONFIG, { readIntervalMs: 0, readJitterMinMs: 0, readJitterMaxMs: 0, writeIntervalMinMs: 0, writeIntervalMaxMs: 0 })
@@ -46,6 +48,8 @@ beforeEach(async () => {
   await db.items.clear()
   await db.settings.clear()
   await db.actions_log.clear()
+  await db.folders.clear()
+  await db.folder_items.clear()
   saved = []
   posts.length = 0
   offlineOnAfter = null
@@ -156,5 +160,76 @@ describe('tags', () => {
 
     await changeTag(['t3_b'], 'sonra-oku', false)
     expect((await db.items.get('t3_b'))!.tags).toBeUndefined()
+  })
+})
+
+describe('folders', () => {
+  it('are local only: create, add, pin, note, remove send nothing to Reddit', async () => {
+    Object.assign(CONFIG, { pageSize: 100 })
+    saved = [post('a'), post('b', { subreddit: 'other' })]
+    await runSync()
+    const before = posts.length
+    const f = await createFolder('  Recipes ', 'good ones')
+    expect(f.name).toBe('Recipes')
+    await expect(createFolder('recipes')).rejects.toThrow(/already exists/)
+
+    expect(await addToFolder(f.id, ['t3_a', 't3_b'])).toBe(2)
+    expect(await addToFolder(f.id, ['t3_a'])).toBe(0) // no duplicate
+    await setPinned(f.id, ['t3_b'], true)
+    await setNote(f.id, 't3_a', ' try this ')
+    const links = await db.folder_items.where('folderId').equals(f.id).toArray()
+    expect(links.find((l) => l.itemId === 't3_b')!.pinned).toBe(true)
+    expect(links.find((l) => l.itemId === 't3_a')!.note).toBe('try this')
+
+    await removeFromFolder(f.id, ['t3_a'])
+    expect(await db.folder_items.count()).toBe(1)
+    expect(await db.items.get('t3_a')).toBeDefined() // still in the library
+    expect(posts.length).toBe(before) // nothing sent to Reddit
+
+    await deleteFolder(f.id)
+    expect(await db.folder_items.count()).toBe(0)
+    expect(await db.items.count()).toBe(2)
+  })
+
+  it('unsave on Reddit, or unsaved elsewhere (found by sync), drops the post from folders', async () => {
+    Object.assign(CONFIG, { pageSize: 100 })
+    saved = [post('a'), post('b'), post('c')]
+    await runSync()
+    const f = await createFolder('Keep')
+    await addToFolder(f.id, ['t3_a', 't3_b', 't3_c'])
+
+    await runSetSaved(['t3_a'], false)
+    expect(posts.at(-1)!.url).toBe('/api/unsave')
+    expect(await db.folder_items.where('itemId').equals('t3_a').count()).toBe(0)
+
+    saved = [post('c')] // b unsaved on reddit.com
+    await runSync()
+    expect((await db.folder_items.toArray()).map((l) => l.itemId)).toEqual(['t3_c'])
+  })
+
+  it('survive a sync and a library export / import', async () => {
+    Object.assign(CONFIG, { pageSize: 100 })
+    saved = [post('a')]
+    await runSync()
+    const f = await createFolder('Keep')
+    await addToFolder(f.id, ['t3_a'])
+    await runSync()
+    expect(await db.folder_items.count()).toBe(1)
+
+    let exported = ''
+    const files = await import('../src/download/files')
+    const spy = vi.spyOn(files, 'saveText').mockImplementation(async (name: string, text: string) => {
+      if (name.endsWith('.json')) exported = text
+    })
+    await exportLibrary()
+    spy.mockRestore()
+    expect(JSON.parse(exported).folders).toHaveLength(1)
+
+    await db.folders.clear()
+    await db.folder_items.clear()
+    const msg = await importLibrary(new File([exported], 'lib.json'))
+    expect(msg).toMatch(/1 folder/)
+    expect((await db.folders.toArray())[0].name).toBe('Keep')
+    expect(await db.folder_items.count()).toBe(1)
   })
 })

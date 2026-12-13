@@ -3,6 +3,7 @@ import { db, logAction } from '../db'
 import { setSaved } from '../reddit/api'
 import { CancelledError } from '../reddit/queue'
 import { finishJob, startJob, type JobState } from './common'
+import { dropFolderLinks } from './folders'
 
 export async function runSetSaved(ids: string[], save: boolean, onItemDone?: (id: string) => void): Promise<JobState> {
   const verb = save ? 'Re-save' : 'Unsave'
@@ -16,7 +17,10 @@ export async function runSetSaved(ids: string[], save: boolean, onItemDone?: (id
         await setSaved(id, save, job.id)
         // The library holds saved items only: an unsaved item leaves it. A re-saved one
         // is back at the top of Reddit's saved list, so the next Sync brings it in again.
-        if (!save) await db.items.delete(id)
+        if (!save) {
+          await db.items.delete(id)
+          await dropFolderLinks([id])
+        }
         await logAction({ action: save ? 'save' : 'unsave', itemId: id, ok: true })
         onItemDone?.(id)
       } catch (e) {

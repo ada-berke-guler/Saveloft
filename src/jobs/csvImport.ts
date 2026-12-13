@@ -5,6 +5,7 @@ import { infoByIds } from '../reddit/api'
 import { CancelledError } from '../reddit/queue'
 import type { Item } from '../types'
 import { finishJob, mergeThing, putItems, startJob, type JobState } from './common'
+import { dropFolderLinks } from './folders'
 
 /** Minimal RFC 4180 CSV parser (quotes, escaped quotes, CRLF). */
 export function parseCsv(text: string): string[][] {
@@ -158,7 +159,10 @@ export async function runFillDetails(): Promise<JobState> {
         out.push(it)
       })
       await putItems(out)
-      if (gone.length) await db.items.bulkDelete(gone)
+      if (gone.length) {
+        await db.items.bulkDelete(gone)
+        await dropFolderLinks(gone)
+      }
       job.done += batch.length
     }
     job.progress = `Details fetched for ${job.done} / ${pending.length}${deleted ? `, ${deleted} deleted/removed on Reddit` : ''}${unsavedSince ? `, ${unsavedSince} no longer saved, removed` : ''}`
