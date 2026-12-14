@@ -52,7 +52,7 @@ After changing code, run `npm run build` again and click the reload ↻ icon on 
 - **Tags**: add your own tags in the detail window or to a selection (**Tag** in the bottom bar), then
   filter by tag. Tags survive Sync and are part of the library export.
 - **Whole subreddit**: pick a subreddit in the filter and a bar offers Download all / Unsave all / Tag all.
-- **Comments**: opening a text post with no photo/video loads its comments (one Reddit request, through the
+- **Comments**: opening any post loads its comments (one Reddit request, through the
   same rate-limited queue). Each top-level comment and its replies is one slide: swipe sideways or use
   ‹ › to move between them, and scroll inside a slide for long threads.
 - **Download** saves to `Downloads/Saveloft/{subreddit}/{date}_{id}_{slug}/` as `post.md`, `post.json`

@@ -12,7 +12,7 @@ queue in `src/reddit/queue.ts`; CDN media goes through a 2-wide limiter.
 | Who am I | `GET {readBase}/api/me.json?raw_json=1` → `data.name`, `data.modhash` | `api.getMe` | ☐ |
 | Saved listing | `GET {readBase}/user/{username}/saved.json?limit=100&after={cursor}&raw_json=1` → `Listing` of `t3`/`t1`, `data.after` | `jobs/sync.ts` | ☐ |
 | Lookup by ID | `GET {readBase}/api/info.json?id=t3_x,t1_y&raw_json=1` (≤100 ids) → `Listing`; missing ids = deleted/inaccessible; `data.saved` flag | `jobs/csvImport.ts` | ☐ |
-| Comments | `GET {readBase}{permalink}.json?raw_json=1&limit=200` → `[postListing, commentListing]`; `t1` with nested `replies`, `more` stubs counted only | `api.commentThread` (detail window, text posts) | ☐ |
+| Comments | `GET {readBase}{permalink}.json?raw_json=1&limit=200` → `[postListing, commentListing]`; `t1` with nested `replies`, `more` stubs counted only | `api.commentThread` (detail window, all posts) | ☐ |
 | Unsave | `POST {writeBase}/api/unsave`, form `id={fullname}&uh={modhash}`, header `X-Modhash` → `{}` | `api.setSaved` | ☐ |
 | Re-save | `POST {writeBase}/api/save`, same shape → `{}` | `api.setSaved` | ☐ |
 | Video manifest | `GET https://v.redd.it/{id}/DASHPlaylist.mpd` (from `reddit_video.dash_url`) → `<BaseURL>` per `Representation` | `jobs/download.ts` | ☐ |

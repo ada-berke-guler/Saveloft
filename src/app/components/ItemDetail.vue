@@ -77,8 +77,8 @@ const originals = computed(() => it.value.media.originals)
 const current = computed(() => originals.value[idx.value])
 const html = computed(() => (it.value.body_md ? renderMarkdown(it.value.body_md) : ''))
 const videoSrc = computed(() => it.value.media.video?.fallbackUrl)
-// Text-only posts (no photo/video) show their comments.
-const showComments = computed(() => it.value.kind === 'post' && it.value.type === 'text' && !originals.value.length)
+// Every post shows its comments.
+const showComments = computed(() => it.value.kind === 'post')
 
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement
