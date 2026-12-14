@@ -222,7 +222,7 @@ export async function downloadItem(item: Item, opts: DownloadOptions = {}): Prom
     }
 
     let thread: Thread | undefined
-    if (!mediaOnly && opts.comments && item.kind === 'post' && item.num_comments > 0 && item.permalink) {
+    if (!mediaOnly && opts.comments && item.kind === 'post' && item.permalink) {
       try {
         thread = await commentThread(item.permalink, opts.jobId)
       } catch (e) {

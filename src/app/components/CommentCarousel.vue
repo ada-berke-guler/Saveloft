@@ -24,6 +24,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 const slides = computed(() => thread.value?.comments ?? [])
 const total = computed(() => countComments(slides.value))
+const liveCount = computed(() => thread.value?.count ?? props.item.num_comments)
 
 function cancelPending() {
   clearTimeout(timer)
@@ -38,7 +39,8 @@ async function load() {
   index.value = 0
   thread.value = cache.get(it.id) ?? null
   nextTick(() => track.value?.scrollTo({ left: 0 }))
-  if (thread.value || !it.num_comments) return
+  // Don't trust the stored num_comments: export-imported items start at 0 and counts go stale.
+  if (thread.value || !it.permalink) return
   loading.value = true
   // Short delay: flipping quickly through items shouldn't queue a request for each one.
   timer = setTimeout(async () => {
@@ -89,7 +91,7 @@ function onKey(e: KeyboardEvent) {
     <div class="comments-head">
       <MessageSquare :size="15" aria-hidden="true" />
       <strong>Comments</strong>
-      <span v-if="slides.length" class="muted small">{{ total }} loaded<template v-if="item.num_comments > total"> of {{ item.num_comments }}</template></span>
+      <span v-if="slides.length" class="muted small">{{ total }} loaded<template v-if="liveCount > total"> of {{ liveCount }}</template></span>
       <span class="spacer"></span>
       <template v-if="slides.length > 1">
         <button class="btn-sm btn-icon" aria-label="Previous comment" :disabled="index === 0" @click="go(index - 1)"><ChevronLeft :size="16" /></button>
@@ -98,13 +100,13 @@ function onKey(e: KeyboardEvent) {
       </template>
     </div>
 
-    <p v-if="!item.num_comments" class="small muted">No comments.</p>
+    <p v-if="!item.permalink" class="small muted">No link to this post, so its comments can't be loaded.</p>
     <p v-else-if="loading" class="small muted"><Loader2 :size="14" class="spin" aria-hidden="true" /> Loading comments…</p>
     <p v-else-if="error" class="small muted">
       Couldn't load comments: {{ error }}
       <button class="btn-sm" @click="load"><RotateCw :size="13" aria-hidden="true" />Retry</button>
     </p>
-    <p v-else-if="thread && !slides.length" class="small muted">No comments left (deleted or removed).</p>
+    <p v-else-if="thread && !slides.length && !thread.more" class="small muted">{{ liveCount ? 'No comments left (deleted or removed).' : 'No comments.' }}</p>
 
     <div v-if="slides.length" ref="track" class="c-track" tabindex="0" @scroll.passive="onScroll" @keydown="onKey">
       <div v-for="(c, i) in slides" :key="c.id" class="c-slide" :aria-label="`Comment ${i + 1} of ${slides.length}`">
