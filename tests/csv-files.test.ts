@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { entriesFromCsv, parseCsv } from '../src/jobs/csvImport'
-import { itemFolder, safeSegment, slugify } from '../src/download/files'
+import { itemFolder, safeSegment, slugify, userFolderDir } from '../src/download/files'
 import { itemsToCsv } from '../src/jobs/library'
 import type { Item } from '../src/types'
 
@@ -46,5 +46,22 @@ describe('library CSV', () => {
   it('escapes commas and quotes', () => {
     const csv = itemsToCsv([{ id: 't3_a', title: 'Hi, "you"', subreddit: 's', author: 'u', permalink: 'p', type: 'text', status: 'saved', created_utc: 1, tags: ['a', 'b'] } as Item])
     expect(csv.split('\r\n')[1]).toBe('t3_a,"Hi, ""you""",s,u,p,text,saved,1,a; b')
+  })
+})
+
+describe('user folder download dir', () => {
+  const subs = new Set(['pics', 'aww'])
+  it('uses the folder name under Saveloft/', () => {
+    expect(userFolderDir('My cats', subs)).toBe('Saveloft/My cats')
+  })
+  it('removes characters Windows forbids', () => {
+    expect(userFolderDir('a/b: c?*', subs)).toBe('Saveloft/ab c')
+    expect(userFolderDir('???', subs)).toBe('Saveloft/folder')
+  })
+  it('keeps clear of subreddit folders, device names and the app folders', () => {
+    expect(userFolderDir('Pics', subs)).toBe('Saveloft/Pics (folder)')
+    expect(userFolderDir('con', subs)).toBe('Saveloft/con (folder)')
+    expect(userFolderDir('_library', subs)).toBe('Saveloft/library (folder)')
+    expect(userFolderDir('unknown', subs)).toBe('Saveloft/unknown (folder)')
   })
 })

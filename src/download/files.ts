@@ -52,6 +52,22 @@ export function itemFolder(item: Item): string {
 }
 
 /**
+ * Downloads/Saveloft/{folder name}: where a bulk download from one of the user's folders goes.
+ * The name shares Saveloft/ with subreddit folders and the app's own `_library`, `_spike` folders, so:
+ * - names starting with `_` (the app's own), Windows device names (con, nul, ...) and names of
+ *   subreddits in `subreddits` (lowercase; Windows paths ignore case) get " (folder)" appended;
+ * - a name with nothing left after removing characters Windows forbids becomes "folder".
+ */
+export function userFolderDir(name: string, subreddits: Set<string>): string {
+  const cleaned = safeSegment(name)
+  const stripped = cleaned.replace(/^_+/, '').trim()
+  const own = name.trim().startsWith('_')
+  let out = stripped || 'folder'
+  if (own || RESERVED.test(out) || subreddits.has(out.toLowerCase()) || out.toLowerCase() === 'unknown') out = `${out} (folder)`
+  return `${CONFIG.downloadRoot}/${out}`
+}
+
+/**
  * Flat mode: every post shares the subreddit folder, so each file name carries the post's base name.
  * post.md -> {base}.md, image.jpg / video.mp4 -> {base}.jpg / {base}.mp4, 01.jpg -> {base}_01.jpg.
  */

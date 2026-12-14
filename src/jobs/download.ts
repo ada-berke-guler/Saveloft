@@ -1,7 +1,7 @@
 // 4.5 Download items in the highest quality available.
 import { db, logAction } from '../db'
 import { buildMarkdown } from '../download/markdown'
-import { extFor, flatFileName, itemBaseName, itemFolder, saveBlob, saveText, subredditFolder } from '../download/files'
+import { extFor, flatFileName, itemBaseName, itemFolder, safeSegment, saveBlob, saveText, subredditFolder, userFolderDir } from '../download/files'
 import { muxVideoAudio } from '../download/mux'
 import { resolveExternal } from '../download/external'
 import { commentThread, fetchMedia } from '../reddit/api'
@@ -162,6 +162,8 @@ export interface DownloadOptions {
   mediaOnly?: boolean
   /** Save straight into Downloads/Saveloft/{subreddit}/, no folder per post (file names get the post's name). */
   flat?: boolean
+  /** Save into this folder (under Downloads/) in place of Saveloft/{subreddit}: see userFolderDir. */
+  dir?: string
   /** Also fetch the post's comments (one Reddit request) and add them to post.md. */
   comments?: boolean
   /** Hand-picked media per item id (indices into media.originals). Items not listed get all their media. */
@@ -185,8 +187,8 @@ export async function downloadItem(item: Item, opts: DownloadOptions = {}): Prom
   if (mediaOnly && keep && !keep.length) return { outcome: 'skipped' }
   const base = itemBaseName(item)
   const ctx: Ctx = opts.flat
-    ? { folder: subredditFolder(item), name: (f) => flatFileName(base, f), item, warnings: [], files: [] }
-    : { folder: itemFolder(item), name: (f) => f, item, warnings: [], files: [] }
+    ? { folder: opts.dir ?? subredditFolder(item), name: (f) => flatFileName(base, f), item, warnings: [], files: [] }
+    : { folder: opts.dir ? `${opts.dir}/${base}` : itemFolder(item), name: (f) => f, item, warnings: [], files: [] }
   try {
     if (!mediaOnly) await saveText(`${ctx.folder}/${ctx.name('post.json')}`, JSON.stringify(item.raw, null, 2), 'application/json')
 
@@ -238,6 +240,12 @@ export async function downloadItem(item: Item, opts: DownloadOptions = {}): Prom
     await logAction({ action: 'download', itemId: item.id, ok: false, detail: String(e) })
     return { outcome: 'failed', error: (e as Error).message }
   }
+}
+
+/** Downloads/Saveloft/{folder name}, kept apart from every subreddit folder the library knows of. */
+export async function folderDownloadDir(folderName: string): Promise<string> {
+  const subs = (await db.items.orderBy('subreddit').uniqueKeys()) as string[]
+  return userFolderDir(folderName, new Set(subs.map((s) => safeSegment(s).toLowerCase())))
 }
 
 /** `onResult` hears about every item as it finishes (used by "unsave after download"). */

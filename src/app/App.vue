@@ -45,7 +45,7 @@ import type { QueueStatus } from '../reddit/queue'
 import { cancelJob, jobs, reparseIfNeeded } from '../jobs/common'
 import { runSync } from '../jobs/sync'
 import { runSetSaved } from '../jobs/unsave'
-import { hasMultipleMedia, runDownloads } from '../jobs/download'
+import { folderDownloadDir, hasMultipleMedia, runDownloads } from '../jobs/download'
 import { addCsvEntries, entriesFromCsv, pendingDetailsCount, runFillDetails } from '../jobs/csvImport'
 import { exportLibrary, importLibrary } from '../jobs/library'
 import type { Folder, Item, ItemType } from '../types'
@@ -199,10 +199,13 @@ async function download(items: Item[]) {
     usable = usable.filter((i) => !skipped.has(i.id))
     if (!usable.length) return say('Nothing left to download.')
   }
+  // A bulk download from inside a folder goes to Saveloft/{folder name}/, with no subreddit level.
+  const folder = lib.currentFolder
+  const dir = folder && usable.length > 1 ? await folderDownloadDir(folder.name) : undefined
   const done: string[] = []
   const job = await runDownloads(
     usable,
-    { mediaOnly: lib.filters.mediaOnly, flat: !lib.filters.postFolders, comments: lib.filters.comments, pick },
+    { mediaOnly: lib.filters.mediaOnly, flat: !lib.filters.postFolders, comments: lib.filters.comments, pick, dir },
     (it, r) => r.outcome === 'ok' && done.push(it.id),
   )
   if (job.error) say(job.error, 'error')

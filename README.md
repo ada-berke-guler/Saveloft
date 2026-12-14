@@ -69,6 +69,12 @@ After changing code, run `npm run build` again and click the reload ↻ icon on 
 - **Post folders** (next to Media only): ON (default) gives every post its own folder as above. OFF saves
   straight into `Downloads/Saveloft/{subreddit}/`, and each file is named after the post instead:
   `{date}_{id}_{slug}.jpg` / `.mp4` / `.md` / `.json`, gallery images `{date}_{id}_{slug}_01.jpg`. Remembered too.
+- **Bulk download inside a folder** (more than one post, while viewing f/name) saves to
+  `Downloads/Saveloft/{folder name}/` instead, with no subreddit level: `{folder name}/{date}_{id}_{slug}/`, or the
+  files themselves when Post folders is off. Characters Windows forbids are removed. If the name would clash with
+  a subreddit in the library, Windows device names (`con`, `nul`…) or the app's own folders (names starting
+  with `_`), ` (folder)` is added: `pics (folder)`. A single post downloaded from a folder still goes to its
+  subreddit folder.
 - **Export library** writes JSON and CSV to `Downloads/Saveloft/_library/`. **Import library** restores
   from that JSON.
 - Set Chrome's "Ask where to save each file" to **off**, or Chrome asks about every file.
