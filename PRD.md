@@ -87,7 +87,7 @@ Simple list view, one row per item:
 Filters and tools (keep simple):
 - Search box (title, body, subreddit, author).
 - Filter by subreddit (dropdown with counts), by type, by NSFW yes/no.
-- Sort: saved order (default), newest post, top score, subreddit A to Z.
+- Sort: saved order (default), post date, score, comment count, subreddit; each in both directions.
 - Checkbox per row + "select all visible" for bulk actions.
 
 ### 4.4 Unsave

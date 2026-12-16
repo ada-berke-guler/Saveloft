@@ -2,8 +2,10 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   AlertOctagon,
+  ArrowDown,
   ArrowDownAZ,
   ArrowDownWideNarrow,
+  ArrowUp,
   ArrowUpNarrowWide,
   Bookmark,
   BookmarkMinus,
@@ -385,6 +387,16 @@ function cycleSubSort() {
   lib.filters.subSort = SUB_SORTS[lib.filters.subSort].next
 }
 
+// Post list order: the menu picks what to sort by, the arrow button flips the direction.
+const SORT_DIRS = {
+  saved: ['most recent first', 'oldest first'],
+  newest: ['newest first', 'oldest first'],
+  score: ['highest first', 'lowest first'],
+  comments: ['most first', 'fewest first'],
+  subreddit: ['A–Z', 'Z–A'],
+} as const
+const sortDir = computed(() => SORT_DIRS[lib.filters.sort][lib.filters.sortReverse ? 1 : 0])
+
 function setType(t: '' | ItemType) {
   lib.filters.type = lib.filters.type === t ? '' : t
 }
@@ -537,12 +549,21 @@ function step(d: 1 | -1) {
         <option value="">All tags</option>
         <option v-for="[t, n] in lib.tagCounts" :key="t" :value="t">#{{ t }} ({{ n }})</option>
       </select>
-      <select v-model="lib.filters.sort" aria-label="Sort">
-        <option value="saved">{{ lib.currentFolder ? 'Recently added' : 'Recently saved' }}</option>
-        <option value="newest">Newest post</option>
-        <option value="score">Top score</option>
-        <option value="subreddit">Subreddit A–Z</option>
+      <select v-model="lib.filters.sort" aria-label="Sort by" @change="lib.filters.sortReverse = false">
+        <option value="saved">{{ lib.currentFolder ? 'Date added' : 'Date saved' }}</option>
+        <option value="newest">Post date</option>
+        <option value="score">Score</option>
+        <option value="comments">Comments</option>
+        <option value="subreddit">Subreddit</option>
       </select>
+      <button
+        class="btn-icon"
+        :title="`Order: ${sortDir}. Click to reverse.`"
+        :aria-label="`Order: ${sortDir}. Click to reverse.`"
+        @click="lib.filters.sortReverse = !lib.filters.sortReverse"
+      >
+        <component :is="lib.filters.sortReverse ? ArrowUp : ArrowDown" :size="18" />
+      </button>
       <div class="seg" role="group" aria-label="View">
         <button class="btn-icon" :aria-pressed="lib.view === 'list'" title="List view" aria-label="List view" @click="lib.view = 'list'"><List :size="18" /></button>
         <button class="btn-icon" :aria-pressed="lib.view === 'grid'" title="Grid view" aria-label="Grid view" @click="lib.view = 'grid'"><LayoutGrid :size="18" /></button>

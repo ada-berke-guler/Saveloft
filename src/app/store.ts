@@ -4,8 +4,8 @@ import { db } from '../db'
 import { changeTag as changeTagInDb } from '../jobs/tags'
 import * as folderDb from '../jobs/folders'
 import type { Folder, FolderLink, Item, ItemType } from '../types'
+import { SORT_KEYS, sortItems, type SortKey } from './sort'
 
-export type SortKey = 'saved' | 'newest' | 'score' | 'subreddit'
 /** Order of the subreddit dropdown. */
 export type SubSort = 'az' | 'most' | 'fewest'
 
@@ -30,7 +30,8 @@ export const useLibrary = defineStore('library', () => {
     folder: '',
     type: '' as '' | ItemType,
     nsfw: '' as '' | 'sfw' | 'nsfw',
-    sort: (prefs.sort ?? 'saved') as SortKey,
+    sort: (SORT_KEYS.includes(prefs.sort) ? prefs.sort : 'saved') as SortKey,
+    sortReverse: !!prefs.sortReverse, // oldest / lowest / Z–A first
     blurNsfw: prefs.blurNsfw ?? true,
     mediaOnly: !!prefs.mediaOnly, // download only the photo/video, no post.md/post.json
     postFolders: prefs.postFolders ?? true, // one folder per post inside the subreddit folder; off = flat
@@ -47,12 +48,12 @@ export const useLibrary = defineStore('library', () => {
   const theme = ref<'light' | 'dark'>(['light', 'dark'].includes(prefs.theme) ? prefs.theme : systemDark ? 'dark' : 'light')
 
   watch(
-    () => [filters.sort, filters.blurNsfw, filters.mediaOnly, filters.postFolders, filters.comments, filters.unsaveAfter, filters.pickMedia, filters.subSort, view.value, theme.value],
+    () => [filters.sort, filters.sortReverse, filters.blurNsfw, filters.mediaOnly, filters.postFolders, filters.comments, filters.unsaveAfter, filters.pickMedia, filters.subSort, view.value, theme.value],
     () => {
       try {
         localStorage.setItem(
           'rsm_prefs',
-          JSON.stringify({ sort: filters.sort, blurNsfw: filters.blurNsfw, mediaOnly: filters.mediaOnly, postFolders: filters.postFolders, comments: filters.comments, unsaveAfter: filters.unsaveAfter, pickMedia: filters.pickMedia, subSort: filters.subSort, view: view.value, theme: theme.value }),
+          JSON.stringify({ sort: filters.sort, sortReverse: filters.sortReverse, blurNsfw: filters.blurNsfw, mediaOnly: filters.mediaOnly, postFolders: filters.postFolders, comments: filters.comments, unsaveAfter: filters.unsaveAfter, pickMedia: filters.pickMedia, subSort: filters.subSort, view: view.value, theme: theme.value }),
         )
       } catch {
         /* ignore */
@@ -198,7 +199,7 @@ export const useLibrary = defineStore('library', () => {
   const filtered = computed(() => {
     const q = filters.search.trim().toLowerCase()
     const inFolder = filters.folder ? currentLinks.value : null
-    let out = items.value.filter((i) => {
+    const out = items.value.filter((i) => {
       if (inFolder && !inFolder.has(i.id)) return false
       if (filters.subreddit && i.subreddit !== filters.subreddit) return false
       if (filters.tag && !i.tags?.includes(filters.tag)) return false
@@ -211,37 +212,11 @@ export const useLibrary = defineStore('library', () => {
       }
       return true
     })
-    const s = filters.sort
-    if (inFolder) {
-      // Inside a folder: pinned posts first, then "Recently saved" means recently added to the folder.
-      const pin = (i: Item) => (inFolder.get(i.id)?.pinned ? 0 : 1)
-      const added = (i: Item) => inFolder.get(i.id)?.added_at ?? 0
-      return [...out].sort(
-        (a, b) =>
-          pin(a) - pin(b) ||
-          (s === 'newest'
-            ? b.created_utc - a.created_utc
-            : s === 'score'
-              ? b.score - a.score
-              : s === 'subreddit'
-                ? a.subreddit.localeCompare(b.subreddit, undefined, { sensitivity: 'base' })
-                : added(b) - added(a)),
-      )
-    }
-    if (s !== 'saved') {
-      out = [...out].sort((a, b) =>
-        s === 'newest'
-          ? b.created_utc - a.created_utc
-          : s === 'score'
-            ? b.score - a.score
-            : a.subreddit.localeCompare(b.subreddit, undefined, { sensitivity: 'base' }) || a.saved_index - b.saved_index,
-      )
-    }
-    return out
+    return sortItems(out, filters.sort, filters.sortReverse, inFolder)
   })
 
   watch(
-    () => [filters.search, filters.subreddit, filters.tag, filters.folder, filters.type, filters.nsfw, filters.sort],
+    () => [filters.search, filters.subreddit, filters.tag, filters.folder, filters.type, filters.nsfw, filters.sort, filters.sortReverse],
     () => (page.value = 0),
   )
 
